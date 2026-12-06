@@ -1,0 +1,26 @@
+{
+  "name": "Pulsefolio · 투자 시그널 노트",
+  "short_name": "Pulsefolio",
+  "description": "국내·미국주식 포트폴리오와 설명 가능한 매수·매도 검토 시그널",
+  "lang": "ko-KR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f6f3",
+  "theme_color": "#10261f",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

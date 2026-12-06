@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#10261f" />
+    <meta name="description" content="국내·미국주식 포트폴리오와 설명 가능한 매수·매도 검토 시그널을 한눈에 확인하세요." />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css?v=8" />
+    <title>Pulsefolio · 투자 시그널 노트</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <button class="brand" type="button" data-tab-target="today" aria-label="오늘 화면으로 이동">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32"><path d="M4 18h5l3-9 5 16 4-12 3 5h4" /></svg>
+          </span>
+          <span><strong>Pulsefolio</strong><small>나의 투자 시그널</small></span>
+        </button>
+        <div class="topbar-actions">
+          <span id="data-status" class="status-dot-label"><i></i><span>데모</span></span>
+          <button class="icon-button" id="install-button" type="button" aria-label="앱 설치" title="앱 설치" hidden>
+            <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3" /></svg>
+          </button>
+          <button class="icon-button" data-action="open-settings" type="button" aria-label="설정 열기">
+            <svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" /><path d="m19 13.5 1.5 1.2-2 3.5-1.9-.8a7.9 7.9 0 0 1-2.1 1.2l-.3 2h-4l-.3-2a8 8 0 0 1-2.1-1.2l-1.9.8-2-3.5 1.5-1.2a8.3 8.3 0 0 1 0-2.5L4 9.8l2-3.5 1.9.8A8 8 0 0 1 10 5.9l.3-2h4l.3 2a8 8 0 0 1 2.1 1.2l1.9-.8 2 3.5-1.5 1.2a8.3 8.3 0 0 1 0 2.5Z" /></svg>
+          </button>
+        </div>
+      </header>
+
+      <main id="app" tabindex="-1" aria-live="polite"></main>
+
+      <nav class="bottom-nav" aria-label="주요 메뉴">
+        <button class="nav-item is-active" data-tab="today" type="button">
+          <svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5V20H6a3 3 0 0 1-3-3v-5.5Z" /><path d="M9 20v-6h6v6" /></svg>
+          <span>오늘</span>
+        </button>
+        <button class="nav-item" data-tab="alerts" type="button">
+          <svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z" /><path d="M10 21h4" /></svg>
+          <span>매도알림</span>
+          <b id="alert-badge" class="nav-badge" hidden>0</b>
+        </button>
+        <button class="nav-item" data-tab="portfolio" type="button">
+          <svg viewBox="0 0 24 24"><path d="M4 20V10m5 10V4m6 16v-7m5 7V7" /></svg>
+          <span>포트폴리오</span>
+        </button>
+        <button class="nav-item" data-tab="market" type="button">
+          <svg viewBox="0 0 24 24"><path d="M3 20h18" /><path d="M6 16v-5m4 5V7m4 9v-3m4 3V5" /></svg>
+          <span>시황</span>
+        </button>
+        <button class="nav-item" data-tab="analysis" type="button">
+          <svg viewBox="0 0 24 24"><path d="M4 18 9 12l4 3 7-9" /><path d="M16 6h4v4" /></svg>
+          <span>종목분석</span>
+        </button>
+        <button class="nav-item" data-tab="journal" type="button">
+          <svg viewBox="0 0 24 24"><path d="M5 4h14v16H8a3 3 0 0 1-3-3V4Z" /><path d="M8 4v16m3-11h5m-5 4h5" /></svg>
+          <span>매매일지</span>
+        </button>
+      </nav>
+    </div>
+
+    <div id="modal-root"></div>
+    <div id="toast-root" class="toast-root" aria-live="assertive"></div>
+    <input id="state-import" type="file" accept="application/json,.json" hidden />
+    <input id="price-import" type="file" accept="text/csv,.csv" hidden />
+
+    <script type="module" src="src/app.js?v=8"></script>
+  </body>
+</html>
