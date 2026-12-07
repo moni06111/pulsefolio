@@ -1,4 +1,4 @@
-import { calculateSeriesIndicators } from "./signal-engine.js?v=8";
+import { calculateSeriesIndicators } from "./signal-engine.js?v=9";
 
 const WIDTH = 680;
 const PRICE_TOP = 14;

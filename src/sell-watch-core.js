@@ -26,12 +26,31 @@ export function validatePlanItem(item) {
   return null;
 }
 
+// 계좌: plan.accounts = [{ id, name }]. 첫 계좌가 기본(본인) 계좌이며, account 가 없는 종목은 기본 계좌입니다.
+export function planAccounts(plan) {
+  const list = Array.isArray(plan?.accounts) && plan.accounts.length ? plan.accounts : [{ id: "me", name: "본인" }];
+  return list.map((account) => ({ id: String(account.id), name: String(account.name || account.id) }));
+}
+
+export function accountOf(plan, item) {
+  const accounts = planAccounts(plan);
+  return accounts.find((account) => account.id === item?.account) || accounts[0];
+}
+
+// 계좌+종목코드로 종목을 구분합니다. 기본 계좌는 종목코드만 씁니다(기존 알림 id 유지).
+export function planItemKey(plan, item) {
+  const account = accountOf(plan, item);
+  return account.id === planAccounts(plan)[0].id ? item.symbol : `${account.id}/${item.symbol}`;
+}
+
 // 앱의 계획 수정 화면 값 → 계획 항목. remove 가 참이면 삭제합니다.
 export function applyPlanUpdate(plan, values, now = new Date()) {
   const next = { schemaVersion: 1, rules: {}, items: [], ...(plan || {}) };
   next.items = [...(next.items || [])];
   const symbol = String(values?.symbol || "").trim().toUpperCase();
-  const index = next.items.findIndex((item) => item.symbol === symbol);
+  const account = accountOf(next, { account: values?.account || undefined });
+  const isDefault = account.id === planAccounts(next)[0].id;
+  const index = next.items.findIndex((item) => item.symbol === symbol && accountOf(next, item).id === account.id);
   if (values?.remove) {
     if (index < 0) throw new Error("삭제할 종목이 없습니다.");
     next.items.splice(index, 1);
@@ -41,6 +60,7 @@ export function applyPlanUpdate(plan, values, now = new Date()) {
       ? { price: Number(price), qty: qty === "" || qty == null ? null : Number(qty) }
       : undefined);
     const item = {
+      ...(isDefault ? {} : { account: account.id }),
       symbol,
       name: String(values.name || existing?.name || "").trim().slice(0, 60),
       quantity: Number(values.quantity),
@@ -77,23 +97,45 @@ export async function computeSellWatch(plan, previousResult, fetchHistory, now =
   const assets = new Map();
   let events = [];
 
-  const results = await Promise.all(plan.items.map(async (item) => {
-    try {
-      return { item, fetched: await fetchHistory(item) };
-    } catch (error) {
-      return { item, error };
-    }
-  }));
+  const accounts = planAccounts(plan);
+  const defaultAccount = accounts[0].id;
 
-  for (const { item, fetched, error } of results) {
+  // 같은 종목은 계좌가 달라도 일봉을 한 번만 받습니다.
+  const unique = new Map();
+  for (const item of plan.items) if (!unique.has(item.symbol)) unique.set(item.symbol, item);
+  const fetchedBySymbol = new Map(await Promise.all([...unique.values()].map(async (item) => {
+    try {
+      return [item.symbol, { fetched: await fetchHistory(item) }];
+    } catch (error) {
+      return [item.symbol, { error }];
+    }
+  })));
+
+  // 이동평균 이탈은 계좌와 무관한 시장 신호라, 앞선 계좌에 같은 종목이 있으면 뒤 계좌에서는 빼서 중복 알림을 막습니다.
+  const seenSymbols = new Set();
+  const ordered = [...plan.items].sort((a, b) =>
+    accounts.findIndex((account) => account.id === accountOf(plan, a).id)
+    - accounts.findIndex((account) => account.id === accountOf(plan, b).id));
+
+  for (const item of ordered) {
+    const account = accountOf(plan, item);
+    const key = planItemKey(plan, item);
+    const tag = { key, account: account.id, accountName: account.name };
+    const { fetched, error } = fetchedBySymbol.get(item.symbol);
     if (error) {
-      errors.push(`${item.name}: ${error.message}`);
-      items.push({ symbol: item.symbol, name: item.name, available: false, message: error.message, memo: item.memo || "" });
+      if (!errors.some((text) => text.startsWith(`${item.name}:`))) errors.push(`${item.name}: ${error.message}`);
+      items.push({ ...tag, symbol: item.symbol, name: item.name, available: false, message: error.message, memo: item.memo || "" });
       continue;
     }
     const history = fetched.history || [];
-    const evaluated = evaluateSellWatch(item, history, { rules, provisionalDate: clock.provisionalDate });
-    items.push({ ...evaluated.status, memo: item.memo || "", plan: planSummary(item) });
+    const evaluated = evaluateSellWatch(item, history, {
+      rules,
+      provisionalDate: clock.provisionalDate,
+      ...(account.id === defaultAccount ? {} : { idPrefix: `${account.id}/`, account: account.id, accountName: account.name }),
+      skipRules: seenSymbols.has(item.symbol) ? ["ma20", "ma60"] : []
+    });
+    seenSymbols.add(item.symbol);
+    items.push({ ...evaluated.status, ...tag, memo: item.memo || "", plan: planSummary(item) });
     events.push(...evaluated.events);
     assets.set(item.symbol, {
       symbol: item.symbol,
@@ -118,6 +160,10 @@ export async function computeSellWatch(plan, previousResult, fetchHistory, now =
     provisional: Boolean(clock.provisionalDate && asOf === clock.provisionalDate),
     rules,
     cash: Number(plan.cash) || 0,
+    accounts: accounts.map((account, index) => ({
+      ...account,
+      cash: index === 0 ? Number(plan.cash) || 0 : Number(plan.accounts?.[index]?.cash) || 0
+    })),
     items,
     events,
     errors
@@ -126,7 +172,9 @@ export async function computeSellWatch(plan, previousResult, fetchHistory, now =
     schemaVersion: 1,
     generatedAt,
     source: "매도 계획 + 네이버 일봉",
+    // 앱의 '보유' 화면은 기본(본인) 계좌만 보여줍니다. 다른 계좌는 매도알림 탭에서 계좌별로 봅니다.
     holdings: plan.items
+      .filter((item) => accountOf(plan, item).id === defaultAccount)
       .filter((item) => Number(item.quantity) > 0 && assets.has(item.symbol))
       .map((item) => ({
         id: `plan-${item.symbol}`,

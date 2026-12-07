@@ -1,4 +1,4 @@
-import { calculateSignal } from "./signal-engine.js?v=8";
+import { calculateSignal } from "./signal-engine.js?v=9";
 
 function forwardReturn(history, index, days) {
   const start = Number(history[index]?.close);

@@ -1,4 +1,4 @@
-const CACHE_NAME = "pulsefolio-v8";
+const CACHE_NAME = "pulsefolio-v9";
 // 상대 경로: PC 서버(/)와 GitHub Pages(/저장소이름/) 양쪽에서 동작합니다.
 const APP_SHELL = [
   "./",

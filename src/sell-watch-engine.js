@@ -47,7 +47,9 @@ function trailPercentFor(item, rules, peak) {
 /**
  * @param item  { symbol, name, quantity, avgPrice, trackFrom, trailPercent?, take1?:{price,qty}, take2?:{price,qty}, stop?:{price,qty,label?} }
  * @param history 일봉 배열 (오래된 순)
- * @param options { rules, provisionalDate } provisionalDate 와 같은 날짜의 일봉은 장중 값으로 표시
+ * @param options { rules, provisionalDate, idPrefix, account, accountName, skipRules }
+ *   provisionalDate 와 같은 날짜의 일봉은 장중 값으로 표시. idPrefix 는 계좌가 여럿일 때 사건 id 를 구분합니다.
+ *   skipRules 에 든 규칙(예: ma20, ma60)은 사건을 만들지 않습니다(다른 계좌와 겹치는 시장 신호 중복 방지).
  */
 export function evaluateSellWatch(item, history, options = {}) {
   const rules = { ...DEFAULT_RULES, ...(options.rules || {}) };
@@ -62,13 +64,16 @@ export function evaluateSellWatch(item, history, options = {}) {
 
   const events = [];
   const fired = new Set();
+  const skip = new Set(options.skipRules || []);
   const push = (key, row, event) => {
     if (fired.has(key)) return;
+    if (skip.has(event.rule)) return;
     fired.add(key);
     events.push({
-      id: `${item.symbol}:${key}`,
+      id: `${options.idPrefix || ""}${item.symbol}:${key}`,
       symbol: item.symbol,
       name: item.name,
+      ...(options.account ? { account: options.account, accountName: options.accountName } : {}),
       date: row.date,
       price: Number(row.close),
       provisional: row.date === options.provisionalDate,

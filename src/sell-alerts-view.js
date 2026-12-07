@@ -1,5 +1,5 @@
 // '매도알림' 탭 화면과 매도 계획 수정 창
-import { escapeHtml, formatDate, formatMoney, formatPercent } from "./format.js?v=8";
+import { escapeHtml, formatDate, formatMoney, formatPercent } from "./format.js?v=9";
 
 const SEVERITY = {
   high: { label: "위험", className: "is-high" },
@@ -32,7 +32,7 @@ export function todayAlertBanner(watch, readIds) {
   return `
     <button class="alert-banner ${high ? "is-high" : "is-action"}" type="button" data-tab-target="alerts">
       <strong>새 매도 알림 ${unread.length}건${high ? ` · 위험 ${high}건` : ""}</strong>
-      <span>${escapeHtml(first.name)} · ${escapeHtml(first.title)}${unread.length > 1 ? ` 외 ${unread.length - 1}건` : ""}</span>
+      <span>${first.accountName ? `[${escapeHtml(first.accountName)}] ` : ""}${escapeHtml(first.name)} · ${escapeHtml(first.title)}${unread.length > 1 ? ` 외 ${unread.length - 1}건` : ""}</span>
     </button>`;
 }
 
@@ -42,6 +42,7 @@ function eventCard(event, unread) {
     <article class="alert-card ${severity.className} ${unread ? "is-unread" : ""}">
       <div class="alert-card-head">
         <span class="alert-chip ${severity.className}">${severity.label}</span>
+        ${event.accountName ? `<span class="alert-chip is-account">${escapeHtml(event.accountName)}</span>` : ""}
         <span class="alert-date">${shortDate(event.date)}${event.provisional ? " · 장중" : ""}</span>
       </div>
       <h3><button class="link-button" type="button" data-analyze-symbol="${escapeHtml(event.symbol)}">${escapeHtml(event.name)}</button> · ${escapeHtml(event.title)}</h3>
@@ -82,10 +83,33 @@ function watchCard(item) {
       <div class="level-list">${item.levels.map(levelRow).join("")}</div>
       <div class="watch-foot">
         <small>${item.quantity}주 · 평균 ${won(item.avgPrice)} · 추적 고점 ${won(item.peak)} (${shortDate(item.peakDate)})</small>
-        <button class="tiny-button" type="button" data-action="edit-plan" data-symbol="${escapeHtml(item.symbol)}" aria-label="${escapeHtml(item.name)} 매도 계획 수정"><svg viewBox="0 0 24 24"><path d="m4 20 4.2-1 10.6-10.6a2 2 0 0 0-2.8-2.8L5.4 16.2 4 20Z"/></svg></button>
+        <button class="tiny-button" type="button" data-action="edit-plan" data-key="${escapeHtml(item.key || item.symbol)}" aria-label="${escapeHtml(item.name)} 매도 계획 수정"><svg viewBox="0 0 24 24"><path d="m4 20 4.2-1 10.6-10.6a2 2 0 0 0-2.8-2.8L5.4 16.2 4 20Z"/></svg></button>
       </div>
       ${item.memo ? `<p class="watch-memo">${escapeHtml(item.memo)}</p>` : ""}
     </article>`;
+}
+
+function accountGroups(watch, items) {
+  const accounts = watch?.accounts?.length ? watch.accounts : [{ id: items[0]?.account || "me", name: "본인" }];
+  if (accounts.length < 2) return `<div class="watch-grid">${items.map(watchCard).join("")}</div>`;
+  return accounts.map((account, index) => {
+    const own = items.filter((item) => (item.account || accounts[0].id) === account.id);
+    if (!own.length) return "";
+    const value = own.reduce((sum, item) => sum + (item.available ? item.value || 0 : 0), 0);
+    const cost = own.reduce((sum, item) => sum + (item.available ? (item.avgPrice || 0) * (item.quantity || 0) : 0), 0);
+    const profit = value - cost;
+    const alerts = own.filter((item) => item.state === "danger" || item.state === "action").length;
+    return `
+      <details class="account-group" ${index === 0 ? "open" : ""}>
+        <summary>
+          <strong>${escapeHtml(account.name)} 계좌</strong>
+          <span>${own.length}종목 · 평가 ${won(value)}</span>
+          <span class="${profit >= 0 ? "value-positive" : "value-negative"}">${profit >= 0 ? "+" : ""}${won(profit)} (${formatPercent(cost ? (profit / cost) * 100 : 0)})</span>
+          ${alerts ? `<span class="alert-chip is-high">확인 ${alerts}</span>` : ""}
+        </summary>
+        <div class="watch-grid">${own.map(watchCard).join("")}</div>
+      </details>`;
+  }).join("");
 }
 
 export function renderAlertsView({ watch, readIds, loading, error }) {
@@ -117,7 +141,7 @@ export function renderAlertsView({ watch, readIds, loading, error }) {
 
       <div class="section-heading"><h2>종목별 감시</h2><button class="text-button" type="button" data-action="add-plan">종목 추가</button></div>
       ${items.length
-        ? `<div class="watch-grid">${items.map(watchCard).join("")}</div>`
+        ? accountGroups(watch, items)
         : `<div class="empty-state"><h3>감시 중인 종목이 없습니다</h3><p>종목을 추가하고 1차·2차 매도가와 하한선을 넣으면<br>도달·이탈할 때 이 화면에 알림이 쌓입니다.</p><button class="primary-button" type="button" data-action="add-plan">종목 추가</button></div>`}
 
       ${past.length ? `
@@ -140,15 +164,23 @@ export function renderAlertsView({ watch, readIds, loading, error }) {
 const field = (id, label, name, value, attrs = "") =>
   `<div class="field"><label for="${id}">${label}</label><input id="${id}" name="${name}" value="${escapeHtml(value ?? "")}" ${attrs} /></div>`;
 
-export function planDialogHtml(item) {
+export function planDialogHtml(item, accounts = []) {
   const plan = item?.plan || {};
   const isNew = !item;
+  const currentAccount = item?.account || accounts[0]?.id || "";
+  const accountName = accounts.find((account) => account.id === currentAccount)?.name || "";
+  const accountField = accounts.length > 1
+    ? (isNew
+      ? `<div class="field full"><label for="plan-account">계좌</label><select id="plan-account" name="account">${accounts.map((account) => `<option value="${escapeHtml(account.id)}" ${account.id === currentAccount ? "selected" : ""}>${escapeHtml(account.name)}</option>`).join("")}</select></div>`
+      : `<input type="hidden" name="account" value="${escapeHtml(currentAccount)}" />`)
+    : "";
   return `
     <dialog class="modal">
       <form class="modal-form" data-form="plan">
-        <div class="modal-header"><h2>${isNew ? "감시 종목 추가" : `${escapeHtml(item.name)} 매도 계획`}</h2><button class="modal-close" data-action="close-modal" type="button" aria-label="닫기">×</button></div>
+        <div class="modal-header"><h2>${isNew ? "감시 종목 추가" : `${accounts.length > 1 && accountName ? `[${escapeHtml(accountName)}] ` : ""}${escapeHtml(item.name)} 매도 계획`}</h2><button class="modal-close" data-action="close-modal" type="button" aria-label="닫기">×</button></div>
         <div class="modal-body">
           <div class="field-grid">
+            ${accountField}
             ${field("plan-symbol", "종목코드", "symbol", item?.symbol, `required maxlength="6" ${isNew ? 'placeholder="005930"' : "readonly"}`)}
             ${field("plan-name", "종목명", "name", item?.name, 'required placeholder="삼성전자"')}
             ${field("plan-qty", "보유 수량", "quantity", item?.quantity, 'type="number" min="0" step="1" required inputmode="numeric"')}
@@ -166,7 +198,7 @@ export function planDialogHtml(item) {
           <p class="field-help">비워 둔 가격은 감시하지 않습니다. 매도 후에는 보유 수량을 줄여 저장하세요. 종목코드를 모르면 종목분석 탭의 '종목 검색'에서 찾을 수 있습니다.</p>
         </div>
         <div class="modal-footer">
-          ${isNew ? "" : `<button class="danger-button" data-action="delete-plan" data-symbol="${escapeHtml(item.symbol)}" type="button">감시 해제</button>`}
+          ${isNew ? "" : `<button class="danger-button" data-action="delete-plan" data-symbol="${escapeHtml(item.symbol)}" data-account="${escapeHtml(currentAccount)}" type="button">감시 해제</button>`}
           <button class="secondary-button" data-action="close-modal" type="button">취소</button>
           <button class="primary-button" type="submit">저장</button>
         </div>

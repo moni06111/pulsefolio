@@ -1,10 +1,10 @@
-import { fetchMarketOverview, fetchMarketStatus, fetchSellWatch, pullSnapshot, refreshMarketPrices, runSellWatchNow, savePlanItem, searchSymbols } from "./api-client.js?v=8";
-import { defaultApiBase } from "./config.js?v=8";
-import { planDialogHtml, renderAlertsView, todayAlertBanner, unreadEvents } from "./sell-alerts-view.js?v=8";
-import { backtestAsset, compareThresholds } from "./backtest.js?v=8";
-import { renderPriceChart, renderSparkline } from "./chart.js?v=8";
-import { escapeHtml, formatCompactMoney, formatDate, formatMoney, formatNumber, formatPercent, signalColor } from "./format.js?v=8";
-import { calculateSignal } from "./signal-engine.js?v=8";
+import { fetchMarketOverview, fetchMarketStatus, fetchSellWatch, pullSnapshot, refreshMarketPrices, runSellWatchNow, savePlanItem, searchSymbols } from "./api-client.js?v=9";
+import { defaultApiBase } from "./config.js?v=9";
+import { planDialogHtml, renderAlertsView, todayAlertBanner, unreadEvents } from "./sell-alerts-view.js?v=9";
+import { backtestAsset, compareThresholds } from "./backtest.js?v=9";
+import { renderPriceChart, renderSparkline } from "./chart.js?v=9";
+import { escapeHtml, formatCompactMoney, formatDate, formatMoney, formatNumber, formatPercent, signalColor } from "./format.js?v=9";
+import { calculateSignal } from "./signal-engine.js?v=9";
 import {
   applyMarketQuotes,
   applyRemoteSnapshot,
@@ -15,7 +15,7 @@ import {
   saveState,
   upsertHolding,
   validateImportedState
-} from "./store.js?v=8";
+} from "./store.js?v=9";
 
 let state = loadState();
 let deferredInstallPrompt = null;
@@ -812,7 +812,7 @@ function notifyNewSellAlerts() {
   state.settings.notifiedAlertIds = [...notified, ...fresh.map((event) => event.id)].slice(-500);
   saveState(state);
   const first = fresh[0];
-  showDeviceNotification(`매도알림 · ${first.name} ${first.title}`, {
+  showDeviceNotification(`매도알림 · ${first.accountName ? `[${first.accountName}] ` : ""}${first.name} ${first.title}`, {
     body: fresh.length > 1 ? `${first.message} 외 ${fresh.length - 1}건` : first.message,
     icon: "assets/icon.svg",
     tag: "pulsefolio-sell"
@@ -826,19 +826,24 @@ function acknowledgeAlerts(ids) {
   commit();
 }
 
-function planItemFor(symbol) {
-  return (sellWatch?.items || []).find((item) => item.symbol === symbol) || null;
+// key 는 '종목코드'(본인 계좌) 또는 '계좌/종목코드'
+function planItemFor(key) {
+  const items = sellWatch?.items || [];
+  return items.find((item) => (item.key || item.symbol) === key)
+    || items.find((item) => item.symbol === key && !String(item.key || "").includes("/"))
+    || null;
 }
 
-function openPlanDialog(symbol = null) {
-  let item = symbol ? planItemFor(symbol) : null;
+function openPlanDialog(key = null) {
+  const symbol = key ? String(key).split("/").pop() : null;
+  let item = key ? planItemFor(key) : null;
   if (symbol && !item) {
     // 매도 감시 결과가 아직 없으면 보유 종목 정보로 채웁니다.
     const holding = holdingFor(symbol);
     const asset = assetFor(symbol);
     if (holding && asset) item = { symbol, name: asset.name, quantity: holding.quantity, avgPrice: holding.avgPrice, memo: holding.note, plan: {} };
   }
-  openDialog(planDialogHtml(item));
+  openDialog(planDialogHtml(item, sellWatch?.accounts || []));
 }
 
 async function savePlan(values) {
@@ -1010,13 +1015,17 @@ document.addEventListener("click", async (event) => {
   else if (action === "edit-holding") {
     const holding = state.holdings.find((item) => item.id === actionButton.dataset.id);
     if (holding) openPlanDialog(holding.symbol);
-  } else if (action === "edit-plan") openPlanDialog(actionButton.dataset.symbol);
+  } else if (action === "edit-plan") openPlanDialog(actionButton.dataset.key || actionButton.dataset.symbol);
   else if (action === "delete-holding" || action === "delete-plan") {
     const symbol = actionButton.dataset.symbol || state.holdings.find((item) => item.id === actionButton.dataset.id)?.symbol;
-    const name = planItemFor(symbol)?.name || assetFor(symbol)?.name || symbol;
+    const account = actionButton.dataset.account || "";
+    const accounts = sellWatch?.accounts || [];
+    const key = account && account !== accounts[0]?.id ? `${account}/${symbol}` : symbol;
+    const accountLabel = account && accounts.length > 1 ? `[${accounts.find((item) => item.id === account)?.name || account}] ` : "";
+    const name = accountLabel + (planItemFor(key)?.name || assetFor(symbol)?.name || symbol);
     if (symbol && window.confirm(`${name} 을(를) 보유·감시 목록에서 뺄까요? 전량 매도했을 때 사용하세요.`)) {
       try {
-        await savePlan({ symbol, remove: true });
+        await savePlan({ symbol, account, remove: true });
         showToast(`${name} 감시를 해제했습니다.`);
       } catch (error) {
         showToast(error.message || "삭제하지 못했습니다.");

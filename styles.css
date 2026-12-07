@@ -2077,3 +2077,12 @@ body {
 .rules-card summary { font-weight: 800; cursor: pointer; }
 .rules-card ul { padding-left: 18px; line-height: 1.6; }
 .rules-card p { margin: 0; color: var(--muted); font-size: 13px; }
+/* 계좌별 감시 묶음 */
+.alert-chip.is-account { background: #eef0fb; color: #3b3f8f; }
+.account-group { margin-bottom: 14px; border: 1px solid var(--line, #dfe5e2); border-radius: 14px; background: var(--surface, #fff); }
+.account-group > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 12px 14px; cursor: pointer; list-style: none; }
+.account-group > summary::-webkit-details-marker { display: none; }
+.account-group > summary::before { content: "▸"; color: #7a8681; transition: transform .15s; }
+.account-group[open] > summary::before { transform: rotate(90deg); }
+.account-group > summary span { font-size: 13px; color: #5f6b66; }
+.account-group > .watch-grid { padding: 0 12px 12px; }
