@@ -1,4 +1,4 @@
-const CACHE_NAME = "pulsefolio-v10";
+const CACHE_NAME = "pulsefolio-v11";
 // 상대 경로: PC 서버(/)와 GitHub Pages(/저장소이름/) 양쪽에서 동작합니다.
 const APP_SHELL = [
   "./",
@@ -54,8 +54,9 @@ self.addEventListener("fetch", (event) => {
 
   if (sameOrigin && isAppCode(url.pathname)) {
     // 네트워크 우선: 최신 코드를 받고, 끊겼을 때만 캐시로 대체합니다.
+    // cache: "no-cache" → 브라우저 HTTP 캐시(GitHub Pages 10분)를 건너뛰고 서버에 새 버전을 확인합니다.
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request.url, { cache: "no-cache", credentials: "same-origin" })
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
