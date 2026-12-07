@@ -91,3 +91,12 @@ export async function searchSymbols({ baseUrl, token, query }) {
   if (!response.ok) throw new Error(body.error || `종목 검색 실패 (${response.status})`);
   return body.items || [];
 }
+
+// 웹 푸시: 서버 공개키 조회 / 이 기기 구독 등록·해제 / 테스트 발송
+export const fetchPushKey = ({ baseUrl, token }) => requestJson(baseUrl, token, "/api/push/key");
+export const registerPush = ({ baseUrl, token, subscription, device }) =>
+  requestJson(baseUrl, token, "/api/push/subscribe", { method: "POST", body: { subscription, device } });
+export const unregisterPush = ({ baseUrl, token, endpoint }) =>
+  requestJson(baseUrl, token, "/api/push/unsubscribe", { method: "POST", body: { endpoint } });
+export const sendTestPush = ({ baseUrl, token, endpoint }) =>
+  requestJson(baseUrl, token, "/api/push/test", { method: "POST", body: { endpoint } });

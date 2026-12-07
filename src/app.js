@@ -1,10 +1,11 @@
-import { fetchMarketOverview, fetchMarketStatus, fetchSellWatch, pullSnapshot, refreshMarketPrices, runSellWatchNow, savePlanItem, searchSymbols } from "./api-client.js?v=9";
-import { defaultApiBase } from "./config.js?v=9";
-import { planDialogHtml, renderAlertsView, todayAlertBanner, unreadEvents } from "./sell-alerts-view.js?v=9";
-import { backtestAsset, compareThresholds } from "./backtest.js?v=9";
-import { renderPriceChart, renderSparkline } from "./chart.js?v=9";
-import { escapeHtml, formatCompactMoney, formatDate, formatMoney, formatNumber, formatPercent, signalColor } from "./format.js?v=9";
-import { calculateSignal } from "./signal-engine.js?v=9";
+import { fetchMarketOverview, fetchMarketStatus, fetchSellWatch, pullSnapshot, refreshMarketPrices, runSellWatchNow, savePlanItem, searchSymbols } from "./api-client.js?v=10";
+import { defaultApiBase } from "./config.js?v=10";
+import { currentPushSubscription, disablePush, enablePush, pushSupport, testPush } from "./push-client.js?v=10";
+import { planDialogHtml, renderAlertsView, todayAlertBanner, unreadEvents } from "./sell-alerts-view.js?v=10";
+import { backtestAsset, compareThresholds } from "./backtest.js?v=10";
+import { renderPriceChart, renderSparkline } from "./chart.js?v=10";
+import { escapeHtml, formatCompactMoney, formatDate, formatMoney, formatNumber, formatPercent, signalColor } from "./format.js?v=10";
+import { calculateSignal } from "./signal-engine.js?v=10";
 import {
   applyMarketQuotes,
   applyRemoteSnapshot,
@@ -15,7 +16,7 @@ import {
   saveState,
   upsertHolding,
   validateImportedState
-} from "./store.js?v=9";
+} from "./store.js?v=10";
 
 let state = loadState();
 let deferredInstallPrompt = null;
@@ -608,6 +609,12 @@ function settingsDialog() {
             <div class="button-row" style="margin-top:12px"><button class="secondary-button" data-action="sync-now" type="button">${icons.refresh} 지금 동기화</button></div>
           </section>
           <section class="settings-section">
+            <h3>휴대폰 푸시 (앱을 닫아도 알림)</h3>
+            <p>평일 11:30·15:45 서버 점검에서 새 매도 신호가 생기면 앱이 닫혀 있어도 휴대폰에 알림이 옵니다. 아이폰은 홈 화면에 추가한 앱에서만 켤 수 있습니다.</p>
+            <div class="sync-state"><span>이 기기</span><strong id="push-status">확인 중…</strong></div>
+            <div class="button-row" style="margin-top:12px"><button class="primary-button" data-action="push-enable" type="button">${icons.bell} 푸시 켜기</button><button class="secondary-button" data-action="push-test" type="button">푸시 테스트</button><button class="secondary-button" data-action="push-disable" type="button">끄기</button></div>
+          </section>
+          <section class="settings-section">
             <h3>알림</h3><p>앱을 열거나 동기화할 때 새로운 중요 시그널을 기기 알림으로 알려줍니다.</p>
             <div class="button-row"><button class="secondary-button" data-action="request-notification" type="button">${icons.bell} 권한: ${escapeHtml(permission)}</button><button class="secondary-button" data-action="test-notification" type="button">테스트 알림</button></div>
           </section>
@@ -846,6 +853,22 @@ function openPlanDialog(key = null) {
   openDialog(planDialogHtml(item, sellWatch?.accounts || []));
 }
 
+async function updatePushStatus() {
+  const label = document.getElementById("push-status");
+  if (!label) return;
+  const support = pushSupport();
+  if (!support.ok) {
+    label.textContent = support.reason;
+    return;
+  }
+  try {
+    const subscription = await currentPushSubscription();
+    label.textContent = subscription && Notification.permission === "granted" ? "켜짐 · 앱을 닫아도 알림이 옵니다" : "꺼짐";
+  } catch {
+    label.textContent = "확인 실패";
+  }
+}
+
 async function savePlan(values) {
   showToast("저장하고 다시 점검하는 중입니다…");
   const response = await savePlanItem({ baseUrl: apiBase(), token: state.settings.syncToken, values });
@@ -1008,6 +1031,7 @@ document.addEventListener("click", async (event) => {
   } else if (action === "open-settings") {
     settingsDialog();
     updateMarketStatusLabel();
+    updatePushStatus();
   }
   else if (action === "close-modal") closeDialog();
   // 보유 종목은 서버의 매도 계획이 기준입니다(자동 동기화가 덮어쓰지 않도록).
@@ -1049,7 +1073,36 @@ document.addEventListener("click", async (event) => {
   else if (action === "export-state") downloadState();
   else if (action === "import-state") stateImport.click();
   else if (action === "import-prices") priceImport.click();
-  else if (action === "request-notification") {
+  else if (action === "push-enable") {
+    try {
+      showToast("푸시를 켜는 중입니다…");
+      await enablePush({ baseUrl: apiBase(), token: state.settings.syncToken });
+      state.settings.pushEnabled = true;
+      state.settings.notificationEnabled = true;
+      saveState(state);
+      showToast("푸시를 켰습니다. '푸시 테스트'로 확인해보세요.");
+    } catch (error) {
+      showToast(error.message || "푸시를 켜지 못했습니다.");
+    }
+    updatePushStatus();
+  } else if (action === "push-test") {
+    try {
+      const result = await testPush({ baseUrl: apiBase(), token: state.settings.syncToken });
+      showToast(result.sent ? "테스트 푸시를 보냈습니다. 몇 초 안에 도착합니다." : `발송 실패: ${result.results?.[0]?.status || ""} ${result.results?.[0]?.message || ""}`);
+    } catch (error) {
+      showToast(error.message || "테스트 푸시를 보내지 못했습니다.");
+    }
+  } else if (action === "push-disable") {
+    try {
+      await disablePush({ baseUrl: apiBase(), token: state.settings.syncToken });
+      state.settings.pushEnabled = false;
+      saveState(state);
+      showToast("이 기기의 푸시를 껐습니다.");
+    } catch (error) {
+      showToast(error.message || "푸시를 끄지 못했습니다.");
+    }
+    updatePushStatus();
+  } else if (action === "request-notification") {
     if (!("Notification" in window)) showToast("이 브라우저는 알림을 지원하지 않습니다.");
     else {
       const result = await Notification.requestPermission();
@@ -1202,6 +1255,26 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
   saveState(state);
   history.replaceState(null, "", location.pathname);
 })();
+
+// 알림을 눌러 들어오면(#alerts) 매도알림 탭을 엽니다.
+if (location.hash === "#alerts") {
+  state.ui.activeTab = "alerts";
+  history.replaceState(null, "", location.pathname + location.search);
+}
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("message", (event) => {
+    if (event.data?.type !== "open-alerts") return;
+    state.ui.activeTab = "alerts";
+    renderApp();
+    loadSellWatch({ silent: true });
+  });
+}
+
+// 푸시를 켠 기기는 앱을 열 때마다 구독을 서버에 다시 알려줍니다(구독 갱신·서버 초기화 대비).
+setTimeout(async () => {
+  if (!state.settings.pushEnabled || !pushSupport().ok || Notification.permission !== "granted" || !state.settings.syncToken) return;
+  try { await enablePush({ baseUrl: apiBase(), token: state.settings.syncToken }); } catch (error) { console.warn("푸시 재등록 실패", error); }
+}, 3000);
 
 renderApp();
 setTimeout(notifyActionableSignals, 1200);

@@ -1,4 +1,4 @@
-import { createDemoState, createManualAsset } from "./demo-data.js?v=9";
+import { createDemoState, createManualAsset } from "./demo-data.js?v=10";
 
 const STORAGE_KEY = "pulsefolio.state.v1";
 

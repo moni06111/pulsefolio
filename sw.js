@@ -1,4 +1,4 @@
-const CACHE_NAME = "pulsefolio-v9";
+const CACHE_NAME = "pulsefolio-v10";
 // 상대 경로: PC 서버(/)와 GitHub Pages(/저장소이름/) 양쪽에서 동작합니다.
 const APP_SHELL = [
   "./",
@@ -13,6 +13,7 @@ const APP_SHELL = [
   "src/chart.js",
   "src/config.js",
   "src/demo-data.js",
+  "src/push-client.js",
   "src/format.js",
   "src/sell-alerts-view.js",
   "src/signal-engine.js",
@@ -81,13 +82,32 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-// 알림을 누르면 열려 있는 앱 창으로 가거나 새로 엽니다.
+// 서버가 보낸 웹 푸시: 앱이 닫혀 있어도 기기 알림을 띄웁니다.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data ? event.data.text() : "" }; }
+  event.waitUntil(self.registration.showNotification(data.title || "Pulsefolio 매도알림", {
+    body: data.body || "새 매도 신호가 있습니다.",
+    icon: "assets/icon.svg",
+    badge: "assets/icon.svg",
+    tag: data.tag || "pulsefolio-sell",
+    renotify: true,
+    data: { url: data.url || "./#alerts" }
+  }));
+});
+
+// 알림을 누르면 열려 있는 앱 창의 매도알림 탭으로 가거나 새로 엽니다.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  const target = new URL(event.notification.data?.url || "./#alerts", self.registration.scope).href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
       const existing = windows.find((client) => "focus" in client);
-      return existing ? existing.focus() : self.clients.openWindow(self.registration.scope);
+      if (existing) {
+        existing.postMessage({ type: "open-alerts" });
+        return existing.focus();
+      }
+      return self.clients.openWindow(target);
     })
   );
 });

@@ -1,5 +1,5 @@
 // '매도알림' 탭 화면과 매도 계획 수정 창
-import { escapeHtml, formatDate, formatMoney, formatPercent } from "./format.js?v=9";
+import { escapeHtml, formatDate, formatMoney, formatPercent } from "./format.js?v=10";
 
 const SEVERITY = {
   high: { label: "위험", className: "is-high" },
